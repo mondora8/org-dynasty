@@ -154,7 +154,7 @@ async function claudeNames(){if(!sample||!solo.ai||solo.pool.length>=24)return t
 async function aiToggle(){if(busy)return;if(solo.ai){solo.ai=false;return changed()}busy=true;draw();sample??=await Promise.race([window.claude?.use?window.claude.use('sample'):null,new Promise(r=>setTimeout(()=>r(null),12000))]);solo.ai=!!sample;const ok=sample&&await claudeNames();busy=false;solo.ai=!!ok;toast(ok?'Claude is in the caster booth':'Claude is not available here, so the built-in caster stays on');changed()}
 
 /* ---------- online leagues: the server owns the season, this page only sends moves and draws what comes back ---------- */
-const SITE='https://org-dynasty.vercel.app',HOSTED=!window.claude?.use,NK='org-dynasty-leagues',SK='org-dynasty-seen';
+const SITE='https://org-dynasty.vercel.app',HOSTED=/\.vercel\.app$|^localhost$|^127\./.test(location.hostname),NK='org-dynasty-leagues',SK='org-dynasty-seen';
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 let mem=null,lobbies=null,sending=false,pollT,failed=0,endAt=null,draft={name:'',code:''};
 const sessions=()=>mem??=load(NK,{}),keep=()=>store(NK,sessions());
