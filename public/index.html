@@ -169,7 +169,10 @@ function results(){const l=net.view.last;if(!l||!S)return;const id=l.season*100+
  const q=netReport(l),inc=me().log.find(x=>x.w===l.week&&x.via==='league');
  if(l.season!==S.season)return;if(S.phase==='end'){const k=net.view.seats[mi()].place;for(const u of['stripe',...(k<4?['podium']:[]),...(k<2?['gold']:[])])if(!solo.owned.includes(u))solo.owned.push(u);save()}
  show(q.r,q,S.orgs[q.r.x].name,S.orgs[q.r.y].name,inc?inc.n:0)}
-async function send(op,x={},ok){if(!net||sending)return;sending=true;const c=net.code;try{const d=await api({op,code:c,token:net.token,week:S?.week,season:S?.season,...x});if(d.left){delete sessions()[c];keep();leaveView();toast('You left the league')}else{if(net?.code===c)apply(d);if(ok)toast(ok)}}catch(e){toast(e.message);draw();if(e.status===403||e.status===404)gone(c)}finally{sending=false}}
+/* Moves wait their turn, so a quick second tap is never lost on a slow connection. */
+let queue=Promise.resolve(),waiting=0;
+const send=(op,x,ok)=>{const c=net?.code;waiting++;sending=true;return queue=queue.then(()=>c&&net?.code===c?move(op,x,ok):null).finally(()=>{sending=--waiting>0})};
+async function move(op,x={},ok){const c=net.code;try{const d=await api({op,code:c,token:net.token,week:S?.week,season:S?.season,...x});if(d.left){delete sessions()[c];keep();leaveView();toast('You left the league')}else{if(net?.code===c)apply(d);if(ok)toast(ok)}}catch(e){toast(e.message);draw();if(e.status===403||e.status===404)gone(c)}}
 function gone(c){delete sessions()[c];keep();if(net?.code===c)leaveView()}
 function poll(){clearTimeout(pollT);if(!net)return;const wait=(net.view.pace==='fast'||!net.view.S?3000:12000)*Math.min(8,1+failed);pollT=setTimeout(async()=>{const n=net;if(n&&!document.hidden&&!sending)try{const d=await api({op:'poll',code:n.code,token:n.token,rev:n.rev});failed=0;if(net===n)apply(d)}catch(e){failed++;if(failed===2)toast(e.message);if(e.status===403||e.status===404){gone(n.code);toast(e.message)}}poll()},wait)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&net){clearTimeout(pollT);resume(net.code)}});
