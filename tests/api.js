@@ -4,9 +4,14 @@ const play=(c,v,op,x={})=>P({op,code:v.code,token:c,week:v.S&&v.S.week,season:v.
 (async()=>{
  const a=await P({op:'create',name:'Alpha <b>',pace:'fast',open:true}),code=a.view.code;assert.equal(a.view.seats[0].name,'Alpha b');
  assert((await P({op:'list'})).leagues.some(l=>l.code===code));
- assert.equal((await play(a.token,a.view,'start')).s,400);
+ assert.equal(a.view.level,'mixed');assert.equal((await play(a.token,a.view,'level',{v:'toString'})).s,400);assert.equal((await play(a.token,a.view,'level',{v:'elite'})).view.level,'elite');
+ // one manager against seven bots
+ {const c=await P({op:'create',name:'Glasswing',pace:'fast'});let r=await play(c.token,c.view,'start');assert.equal(r.s,200,r.error);assert.equal(new Set(r.view.S.orgs.map(o=>o.name)).size,8);assert(r.view.S.orgs.slice(1).every(o=>g.persona(o)&&!o.roster[0]));assert.equal((await play(c.token,r.view,'level',{v:'easy'})).s,400);
+  const t={...r.view.S.orgs[0],style:'even'};g.aiDraft(t,r.view.S.market);for(const p of t.roster)await play(c.token,r.view,'sign',{h:p.h});for(const k in t.staff)await play(c.token,r.view,'staff',{k,v:t.staff[k]});
+  for(let w=1;w<=8;w++){r=await play(c.token,r.view,'ready',{v:true});assert.equal(r.s,200,r.error);assert.equal(r.view.last.week,w)}assert.equal(r.view.phase,'end');
+  assert.equal((await play(c.token,r.view,'level',{v:'easy'})).s,200);r=await play(c.token,r.view,'ready',{v:true});assert.equal(r.view.S.season,2);assert(r.view.S.orgs.slice(1).every(o=>o.skill==='easy'));await play(c.token,r.view,'leave')}
  const joins=await Promise.all(['Bravo','Cygnet','Delta'].map(name=>P({op:'join',code,name})));joins.forEach(j=>assert.equal(j.s,200,j.error));assert.equal(new Set(joins.map(j=>j.view.seat)).size,3);
- assert.equal((await P({op:'join',code,name:'bravo'})).s,400);assert.equal((await play('wrong',a.view,'poll')).s,403);assert.equal((await play(joins[0].token,a.view,'start')).s,400);
+ assert.equal((await P({op:'join',code,name:'bravo'})).s,400);assert.equal((await play('wrong',a.view,'poll')).s,403);assert.equal((await play(joins[0].token,a.view,'level',{v:'easy'})).s,400);assert.equal((await play(joins[0].token,a.view,'start')).s,400);
  let s=await play(a.token,a.view,'start');assert.equal(s.view.S.orgs.length,8);assert.equal((await P({op:'join',code,name:'Late'})).s,400);
  const T=[a.token,...joins.sort((x,y)=>x.view.seat-y.view.seat).map(j=>j.token)];
  // blind draft + cheating

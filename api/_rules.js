@@ -6,13 +6,13 @@ const err=m=>{throw Object.assign(new Error(m),{user:true})};
 const code=()=>Array.from(crypto.randomBytes(6),b=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b%31]).join('');
 const BAD=/fuck|shit|cunt|nigg|fagg|rape|hitler|nazi|porn|bitch|whore|slut/i;
 function cleanName(n){n=String(n??'').normalize('NFKC').replace(/[^\p{L}\p{N} .'&-]/gu,'').replace(/\s+/g,' ').trim().slice(0,22);if(n.length<2)err('Your org needs a name of at least 2 letters');if(BAD.test(n.replace(/[^\p{L}]/gu,'')))err('Please pick another org name');return n}
-function create(name,pace,open){const L={v:1,code:code(),pace:PACE[pace]?pace:'fast',open:!!open,phase:'lobby',seats:[],S:null,last:null,reports:[],deadline:null};return{L,token:join(L,name)}}
+function create(name,pace,open){const L={v:1,code:code(),pace:PACE[pace]?pace:'fast',open:!!open,phase:'lobby',seats:[],level:'mixed',S:null,last:null,reports:[],deadline:null};return{L,token:join(L,name)}}
 function join(L,name){if(L.phase!=='lobby')err('That league has already started');if(L.seats.length>=MAX)err('That league is full');name=cleanName(name);
  if(L.seats.some(s=>s.name.toLowerCase()===name.toLowerCase()))err('Another org in this league has that name');const token=crypto.randomBytes(24).toString('base64url');L.seats.push({name,key:hash(token),bot:false,ready:false,missed:0,undo:[],titles:0});return token}
 const seatOf=(L,t)=>{const k=hash(t),i=L.seats.findIndex(s=>s.key===k&&!s.bot);return i};
 const humans=L=>L.seats.filter(s=>!s.bot);
 function freeze(L){L.pub=L.S.orgs.map(o=>JSON.parse(JSON.stringify({roster:o.roster,fac:o.fac,staff:o.staff,coins:o.coins})))}
-function season(L,now,first){L.S={...(L.S||{}),seats:L.seats.map(s=>({name:s.name,bot:s.bot})),pool:[]};g.newSeason(L.S,first);
+function season(L,now,first){L.S={...(L.S||{}),level:L.level||'pro',seats:L.seats.map(s=>({name:s.name,bot:s.bot})),pool:[]};g.newSeason(L.S,first);
  /* drafts are blind: in week 1 every org looks empty to the others */
  L.pub=L.S.orgs.map(()=>({roster:Array(7).fill(null),fac:{},staff:{},coins:g.START}));L.phase='plan';open(L,now)}
 function open(L,now){L.seats.forEach(s=>{s.ready=false;s.undo=[]});L.deadline=now+PACE[L.pace]}
@@ -29,7 +29,9 @@ function advance(L,now){if(L.phase==='lobby')return false;const h=humans(L);if(!
  else{g.nextWeek(S);freeze(L);open(L,now)}return true}
 function act(L,i,b,now){const st=L.seats[i],S=L.S,o=S&&S.orgs[i],op=b.op;
  if(op==='leave'){if(L.phase==='lobby')L.seats.splice(i,1);else{st.bot=true;st.key='';o.bot=true;if(S.phase==='plan')autofill(L,i)}return}
- if(op==='start'){if(i!==0)err('Only the first manager can start the league');if(L.phase!=='lobby')err('The league has already started');if(L.seats.length<2)err('You need at least one other manager');return season(L,now,true)}
+ if(op==='start'){if(i!==0)err('Only the first manager can start the league');if(L.phase!=='lobby')err('The league has already started');return season(L,now,true)}
+ /* the longest-standing manager sets how good the bots are, before a season starts */
+ if(op==='level'){if(L.seats.findIndex(s=>!s.bot)!==i)err('Only the league host can change the bots');if(L.phase==='plan')err('Bot skill is set before the season starts');if(!Object.hasOwn(g.LEVELS,b.v))err('Unknown bot skill');L.level=b.v;return}
  if(L.phase==='lobby')err('The league has not started yet');st.missed=0;
  if(op==='ready'){if(b.v&&L.phase==='plan'){const e=g.rosterErrors(o.roster);if(e.length)err('Still to fix: '+e.join(', '));if(!Object.keys(g.STAFF).every(k=>o.staff[k]))err('Hire all three staff first')}st.ready=!!b.v;return}
  if(L.phase!=='plan')err('The season is over');if(b.week!==S.week||b.season!==S.season)err('That week has already been played');
@@ -47,6 +49,6 @@ function act(L,i,b,now){const st=L.seats[i],S=L.S,o=S&&S.orgs[i],op=b.op;
  else err('Unknown move');
  st.undo.push(before);st.undo=st.undo.slice(-8)}
 /* What one manager may see: everyone else's moves stay hidden until the week is played. */
-function view(L,i,now){const seats=L.seats.map(s=>({name:s.name,bot:s.bot,ready:s.ready,away:s.missed>=2,titles:s.titles,place:s.place})),v={code:L.code,pace:L.pace,open:L.open,phase:L.phase,seat:i,seats,left:L.deadline?Math.max(0,L.deadline-now):null,last:L.last,reports:L.reports,undo:L.seats[i].undo.length};
+function view(L,i,now){const seats=L.seats.map(s=>({name:s.name,bot:s.bot,ready:s.ready,away:s.missed>=2,titles:s.titles,place:s.place})),v={code:L.code,pace:L.pace,open:L.open,phase:L.phase,level:L.level||'pro',host:L.seats.findIndex(s=>!s.bot),seat:i,seats,left:L.deadline?Math.max(0,L.deadline-now):null,last:L.last,reports:L.reports,undo:L.seats[i].undo.length};
  if(L.S){const{season,week,phase,market,fixtures}=L.S;v.S={season,week,phase,market,fixtures,results:phase==='end'?L.last.results:null,orgs:L.S.orgs.map((o,j)=>({...o,...(j===i?{}:{...L.pub[j],log:[]}),fair:g.flags(o,week)}))}}return v}
 module.exports={PACE,create,join,seatOf,advance,act,view,humans,err};

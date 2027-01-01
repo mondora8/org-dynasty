@@ -16,8 +16,10 @@ const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=ri(0,i);[a[i],a
 const A='Moss,Quill,Brindle,Copper,Thistle,Velvet,Gravel,Lantern,Marrow,Pickle,Saffron,Tundra,Wobble,Yonder,Bramble,Cricket,Dapple,Ember,Fennel,Gusty,Hollow,Juniper,Kettle,Lichen,Nettle,Osprey,Pepper,Rumble,Sorrel,Turnip'.split(',');
 const B='fang,jaw,wick,byte,mint,lox,vane,zip,dusk,kin,bolt,hex,nook,rift,spark,tide,volt,wisp,yard,zen'.split(',');
 const OPENING=[['Vexolite','Duelist',200,9,7],['Kragspit','Duelist',135,6,5],['Pyrrik','Duelist',95,5,8,1],['Mosslight','Support',165,8,2],['Tendwell','Support',110,6,3],['Quillow','Support',90,4,2,1],['Ozmantle','Flex',180,8,4],['Fidgetron','Flex',105,5,5,1],['Grandvane','IGL',190,9,3],['Cobaltine','IGL',120,6,4],['Hushpoint','Sniper',150,7,4],['Lanternjaw','Sniper',100,5,6,1]].map(([h,role,cost,form,risk,y])=>({h,role,cost,form,risk,youth:!!y}));
+/* The cheapest legal seven must leave some coins over, or a new season's draft could be impossible. */
+function cheapest7(m){const l=[...m].sort((a,b)=>a.cost-b.cost),must=['IGL','Support'].map(r=>l.find(p=>p.role===r));return must.every(Boolean)?sum([...must,...l.filter(p=>!must.includes(p)).slice(0,5)].map(p=>p.cost)):1e9}
 function marketOk(m){const c=m.map(p=>p.cost).sort((a,b)=>a-b);
- return m.length===12&&new Set(m.map(p=>p.h)).size===12&&c[0]>=80&&c[11]<=300&&sum(c.slice(0,5))>=500&&sum(c.slice(-5))<=900&&ROLES.every(r=>m.filter(p=>p.role===r).length>=2)}
+ return m.length===12&&new Set(m.map(p=>p.h)).size===12&&c[0]>=80&&c[11]<=300&&sum(c.slice(0,5))>=500&&sum(c.slice(-5))<=900&&cheapest7(m)<=930&&ROLES.every(r=>m.filter(p=>p.role===r).length>=2)}
 function makeMarket(taken,pool=[]){
  const used=new Set(taken),names=[];
  while(names.length<12){const h=pool.length?pool.shift():pick(A)+pick(B);if(!used.has(h)&&h.length<=12){used.add(h);names.push(h)}}
@@ -54,19 +56,46 @@ const standings=os=>[...os].sort((a,b)=>b.pts-a.pts||(b.mw-b.ml)-(a.mw-a.ml)||b.
 function pairings(week,orgs){if(week>=8){const t=standings(orgs);return[0,2,4,6].map(i=>[t[i].id,t[i+1].id])}
  const r=[1,2,3,4,5,6,7];for(let i=1;i<week;i++)r.unshift(r.pop());const l=[0,...r];return[0,1,2,3].map(i=>[l[i],l[7-i]])}
 const pay=(o,w,why,n,via='league')=>{o.coins+=n;o.log.push({w,why,n,via})};
-const RIVALS=[['Glasswing','star'],['Tin Parade','save'],['Nine Lanterns','even'],['Harbor Wolves','risk'],['Static Orchard','even'],['Paper Tigers','save'],['Low Tide','star']];
+/* Bot managers. Skill only changes how well they decide: same 1,000 coins, same market, same checks, and they never see hidden moves.
+   like: what each one overpays for. pre/win/lose: what they say before and after playing you. */
+const EK=.022;
+const LEVELS={easy:{n:'Rookie',d:'Guesses a lot and wastes coins'},pro:{n:'Pro',d:'Solid drafts and sensible upgrades'},elite:{n:'Elite',d:'Plans every coin for the whole season'},mixed:{n:'Mixed',d:'Some of each'}};
+const BOTS=[
+ {org:'Glasswing',who:'Mirela Voss',style:'star',skill:'elite',like:{form:1},bio:'Star hunter. Pays top price for top form.',pre:['I bought the best. What did you buy?','My starters sign autographs during your timeouts.'],win:['Stars win matches. Write that down.','You played fine. We played famous.'],lose:['Enjoy it. I can afford a comeback.','Somebody check their mouse pads.']},
+ {org:'Tin Parade',who:'Otto Brackwell',style:'save',skill:'pro',like:{},bio:'Penny pincher. Drafts cheap and builds early.',pre:['I spent less than you on this team. Watch.','Every coin has a job. So do my subs.'],win:['Beaten by a bargain bin. Delightful.','That win cost me almost nothing.'],lose:['A loss, yes, but have you seen my savings?','I want a refund on that last map.']},
+ {org:'Nine Lanterns',who:'Sunniva Okoro-Lind',style:'even',skill:'elite',like:{role:'IGL'},bio:'Calm tactician. Builds around a strong IGL.',pre:['We have a plan for you. It has pages.','Breathe in. Breathe out. Lose politely.'],win:['Page nine. Just as written.','Good match. You were on schedule.'],lose:['You were not in the plan. Well done.','We will study this one tonight.']},
+ {org:'Harbor Wolves',who:'Rook Danziger',style:'risk',skill:'pro',like:{risk:1},bio:'Gambler. Loves wild, high-risk pros.',pre:['Half my team may tilt. The other half is hungry.','Safe picks are for boats.'],win:['AWOOO! Told you chaos pays!','Nobody tilted! I am as shocked as you!'],lose:['Three tilts and no regrets.','The dice owe me one.']},
+ {org:'Static Orchard',who:'Pia Nettlecombe',style:'even',skill:'easy',like:{youth:1},bio:'Talent farmer. Cannot resist a youth pro.',pre:['My kids finished their homework for this.','They grow up so fast. Usually mid-match.'],win:['So proud! Snacks for everyone!','Fresh talent, fresh win!'],lose:['They will remember this when they are ten form.','Growing pains. We will be back.']},
+ {org:'Paper Tigers',who:'Lionel Quist',style:'save',skill:'easy',like:{role:'Support'},bio:'Nervous accountant. Hoards coins and Supports.',pre:['Please go easy, the insurance is pending.','I have budgeted for a close loss.'],win:['We won? Is that allowed?','I must redo the whole spreadsheet!'],lose:['As forecast in column F.','At least nobody tripped on a cable.']},
+ {org:'Low Tide',who:'Cass Merriweather-Ito',style:'star',skill:'pro',like:{role:'Sniper'},bio:'Ice cold. Always wants one more Sniper.',pre:['One angle. One shot. No hurry.','You will not hear us coming.'],win:['Quiet, wasn\'t it?','Tide\'s in.'],lose:['Hm. Tide\'s out.','Nice peek. Won\'t work twice.']},
+ {org:'Velvet Riot',who:'Dax Umberton',style:'risk',skill:'easy',like:{role:'Duelist'},bio:'Showman. Would field five Duelists if allowed.',pre:['Lights! Smoke! Duelists! In that order!','I rehearsed my victory speech. Twice.'],win:['Encore! Encore!','That was for the back row!'],lose:['The speech still works if you swap the names.','Best loss of the season, folks!']}];
+const persona=o=>isBot(o)?BOTS.find(b=>b.org===o.name):undefined;
+const botsFor=(names,n)=>{const used=names.map(x=>(x||'').toLowerCase());return BOTS.filter(b=>!used.includes(b.org.toLowerCase())).slice(0,n)};
+const skillOf=(level,b)=>LEVELS[level]&&level!=='mixed'?level:level==='mixed'&&b?b.skill:'pro';
+const fancy=(o,p)=>{const l=persona(o)?.like;return l?(l.role===p.role?1:0)+(l.youth&&p.youth?1:0)+(l.risk?p.risk/9:0)+(l.form&&p.form>=8?1:0):0};
 const newOrg=(id,name,style)=>({id,name,style,coins:START,log:[],roster:Array(7).fill(null),staff:{},fac:{},pts:0,w:0,d:0,l:0,mw:0,ml:0});
 function sign(o,p,slot,w){const c=price(o,p);pay(o,w,'Signed '+p.h,-c,'market');o.roster[slot]={...p,paid:c,base:p.form}}
-function aiDraft(o,m,must=[]){const k={star:.018,save:.05,even:.032,risk:.03}[o.style]||.032;for(const s in STAFF)o.staff[s]??=pick(Object.keys(STAFF[s].o));
- let best=null,bv=-1e9;const go=(i,l,c)=>{if(l.length===7){if(!has(l,'IGL')||!has(l,'Support')||c>o.coins||must.some(h=>!l.some(p=>p.h===h)))return;const ord=bestOrder(o,l),v=rate(o,ord.slice(0,5))-c*k+R()*3;if(v>bv){bv=v;best=ord}return}if(12-i<7-l.length)return;go(i+1,[...l,m[i]],c+price(o,m[i]));go(i+1,l,c)};go(0,[],0);if(!best)return false;best.forEach((p,i)=>sign(o,p,i,1));return true}
+function aiDraft(o,m,must=[]){const easy=o.skill==='easy',elite=o.skill==='elite',k=elite?EK:{star:.018,save:.05,even:.032,risk:.03}[o.style]||.032,noise=elite?.5:easy?16:3,taste=elite?.4:1.2;
+ if(elite)Object.assign(o.staff,{coach:'steady',analyst:'broker',psych:'hype',...o.staff});for(const s in STAFF)o.staff[s]??=pick(Object.keys(STAFF[s].o));
+ let best=null,bv=-1e9;const go=(i,l,c)=>{if(l.length===7){if(!has(l,'IGL')||!has(l,'Support')||c>o.coins||must.some(h=>!l.some(p=>p.h===h)))return;const ord=bestOrder(o,l),v=rate(o,ord.slice(0,5))-c*k+R()*noise+taste*sum(ord.slice(0,5).map(p=>fancy(o,p)));if(v>bv){bv=v;best=ord}return}if(12-i<7-l.length)return;go(i+1,[...l,m[i]],c+price(o,m[i]));go(i+1,l,c)};go(0,[],0);if(!best)return false;best.forEach((p,i)=>sign(o,p,i,1));return true}
+/* Elite bots weigh opening the Bootcamp on day one against a pricier roster. */
+function botDraft(o,m){if(o.skill==='elite'){const c=FAC.bootcamp.c;pay(o,1,FAC.bootcamp.n,-c,'build');o.fac.bootcamp=1;if(aiDraft(o,m))return;o.fac={};o.log=[];o.coins=START}aiDraft(o,m)}
 function swapErrors(o,slot,p){const e=[],out=o.roster[slot],next=o.roster.map((q,i)=>i===slot?p:q);if(!out)return['empty slot'];
  if(o.roster.some((q,i)=>i!==slot&&q.h===p.h))e.push('already signed');e.push(...rosterErrors(next));if(price(o,p)-refund(o,out)>o.coins)e.push('not enough coins');return e}
 function swap(o,slot,p,w){const out=o.roster[slot];pay(o,w,'Sold '+out.h,refund(o,out),'market');sign(o,p,slot,w)}
-function aiWeek(o,m,w){const order={star:['bootcamp','house','lab','media','academy'],save:['bootcamp','media','house','lab','academy'],even:['bootcamp','lab','house','media','academy'],risk:['bootcamp','house','academy','lab','media']}[o.style||'even'];
+function aiWeek(o,m,w){if(o.skill==='elite')return eliteWeek(o,m,w);const easy=o.skill==='easy';if(easy&&R()<.35)return;
+ const order=easy?shuffle(Object.keys(FAC)):{star:['bootcamp','house','lab','media','academy'],save:['bootcamp','media','house','lab','academy'],even:['bootcamp','lab','house','media','academy'],risk:['bootcamp','house','academy','lab','media']}[o.style||'even'];
  const nx=order.find(f=>!o.fac[f]&&!(w>6&&f==='media'));if(nx&&o.coins>=FAC[nx].c){pay(o,w,FAC[nx].n,-FAC[nx].c,'build');o.fac[nx]=1}
- const keep=nx&&w<6?90:0;let b=null,bv=.9,now=rate(o,bestOrder(o).slice(0,5));
- for(const p of m)for(let i=0;i<7;i++){if(o.roster.some(q=>q.h===p.h)||swapErrors(o,i,p).length)continue;const net=price(o,p)-refund(o,o.roster[i]);if(o.coins-net<keep)continue;const l=o.roster.map((q,j)=>j===i?p:q),g=rate(o,bestOrder(o,l).slice(0,5))-now-net*.012;if(g>bv){bv=g;b=[i,p]}}
+ const keep=nx&&w<6?90:0;let b=null,bv=easy?2:.9,now=rate(o,bestOrder(o).slice(0,5));
+ for(const p of m)for(let i=0;i<7;i++){if(o.roster.some(q=>q.h===p.h)||swapErrors(o,i,p).length)continue;const net=price(o,p)-refund(o,o.roster[i]);if(o.coins-net<keep)continue;const l=o.roster.map((q,j)=>j===i?p:q),g=rate(o,bestOrder(o,l).slice(0,5))-now-net*.012+(fancy(o,p)-fancy(o,o.roster[i]))*.8+(easy?R()*5:0);if(g>bv){bv=g;b=[i,p]}}
  if(b)swap(o,b[0],b[1],w);o.roster=bestOrder(o)}
+/* Elite: the two form upgrades first, then as many worthwhile swaps as the coins allow. Coins are worth less to them as the season runs out. */
+function eliteWeek(o,m,w){const nx=['bootcamp','house'].find(f=>!o.fac[f]);if(nx&&w<WEEKS+1&&o.coins>=FAC[nx].c){pay(o,w,FAC[nx].n,-FAC[nx].c,'build');o.fac[nx]=1}
+ const saving=['bootcamp','house'].some(f=>!o.fac[f])&&w<7,cost=saving?.016:.012*(WEEKS-w)/WEEKS;
+ for(let n=0;n<4;n++){let b=null,bv=.35;const now=rate(o,bestOrder(o).slice(0,5));
+  for(const p of m)for(let i=0;i<7;i++){if(o.roster.some(q=>q.h===p.h)||swapErrors(o,i,p).length)continue;const l=o.roster.map((q,j)=>j===i?p:q),g=rate(o,bestOrder(o,l).slice(0,5))-now-(price(o,p)-refund(o,o.roster[i]))*cost;if(g>bv){bv=g;b=[i,p]}}
+  if(!b)break;swap(o,b[0],b[1],w)}
+ o.roster=bestOrder(o)}
 /* Anti-cheat: run before every transfer. Any flag freezes that org's window for the week. */
 function flags(o,week){const f=[];
  if(o.coins>START+275*(week-1)||o.coins<0||o.coins!==START+sum(o.log.map(x=>x.n)))f.push('coin balance does not match the ledger');
@@ -81,8 +110,10 @@ function playWeek(S){const w=S.week,out=[];
  S.results=out;S.phase=w>=WEEKS?'end':'result';return out}
 /* Online leagues pass S.seats (one {name,bot} per manager); solo play has only org 0. Computer orgs fill the rest. */
 const isBot=o=>o.bot??o.id>0;
-function makeOrgs(S){const h=S.seats||[{name:S.name,bot:false}],used=h.map(x=>(x.name||'').toLowerCase()),riv=RIVALS.filter(([n])=>!used.includes(n.toLowerCase()));
- return Array.from({length:8},(_,i)=>{if(h[i]){const o=newOrg(i,h[i].name,'even');o.bot=!!h[i].bot;return o}const[n,s]=riv[(i-h.length)%riv.length];return newOrg(i,n,s)})}
+function makeOrgs(S){const h=S.seats||[{name:S.name,bot:false}],bots=botsFor(h.map(x=>x.name),8-h.length);
+ return Array.from({length:8},(_,i)=>{const b=bots[i-h.length],o=newOrg(i,h[i]?h[i].name:b.org,h[i]?'even':b.style);if(h[i])o.bot=!!h[i].bot;if(isBot(o))o.skill=skillOf(S.level,b);return o})}
+/* Solo: change how good the bots are. Before the first match they draft again, later they simply decide better or worse from now on. */
+function setLevel(S,level){if(!Object.hasOwn(LEVELS,level))return;S.level=level;if(S.week===1&&S.phase==='plan'){const all=makeOrgs(S);all[0]=S.orgs[0];S.orgs=all;all.filter(isBot).forEach(o=>botDraft(o,S.market))}else S.orgs.filter(isBot).forEach(o=>o.skill=skillOf(level,persona(o)))}
 const INT=['What a night in the arena','The crowd is on its feet','Nobody is sitting down for this one'];
 function template(r,a,b){const big=r.maps.map((m,i)=>({m,i,g:Math.abs(m.a-m.b)})).sort((x,y)=>x.g-y.g)[0],t=r.maps.find(m=>m.ta||m.tb),W=r.win<0?null:r.win?b:a,wa=Math.max(r.wa,r.wb),wb=Math.min(r.wa,r.wb);
  const one=W?`${pick(INT)} as ${W} take it ${wa}-${wb}, with ${r.mvp} running the server as MVP!`:`Nothing can split them as ${a} and ${b} finish level at ${r.wa}-${r.wb}, with ${r.mvp} taking MVP!`;
@@ -90,5 +121,5 @@ function template(r,a,b){const big=r.maps.map((m,i)=>({m,i,g:Math.abs(m.a-m.b)})
 function takenNames(S){return S.orgs.flatMap(o=>o.roster.filter(Boolean).map(p=>p.h))}
 function nextWeek(S){S.week++;S.market=makeMarket([...takenNames(S),...S.market.map(p=>p.h)],S.pool);S.orgs.filter(isBot).forEach(o=>aiWeek(o,S.market,S.week));S.fixtures=pairings(S.week,S.orgs);S.phase='plan'}
 function newSeason(S,first){S.season=first?1:S.season+1;S.week=1;S.phase='plan';S.results=null;const old=S.market?S.market.map(p=>p.h):[];S.market=first?OPENING.map(p=>({...p})):makeMarket(old,S.pool);
- S.orgs=makeOrgs(S);S.orgs.filter(isBot).forEach(o=>aiDraft(o,S.market));S.fixtures=pairings(1,S.orgs);return S}
-if(typeof module!=='undefined')module.exports={ROLES,isBot,template,price,refund,swap,pay,drift,START,FAC,STAFF,marketOk,makeMarket,OPENING,newSeason,nextWeek,playWeek,aiDraft,aiWeek,flags,rosterErrors,standings,odds,rate,bestOrder,pairings,swapErrors,sign,sum};
+ S.orgs=makeOrgs(S);S.orgs.filter(isBot).forEach(o=>botDraft(o,S.market));S.fixtures=pairings(1,S.orgs);return S}
+if(typeof module!=='undefined')module.exports={botDraft,LEVELS,BOTS,persona,botsFor,setLevel,ROLES,isBot,template,price,refund,swap,pay,drift,START,FAC,STAFF,marketOk,makeMarket,OPENING,newSeason,nextWeek,playWeek,aiDraft,aiWeek,flags,rosterErrors,standings,odds,rate,bestOrder,pairings,swapErrors,sign,sum};
