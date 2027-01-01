@@ -1,0 +1,1 @@
+{"name":"org-dynasty","private":true,"version":"1.0.0","engines":{"node":"22.x"},"dependencies":{"pg":"8.16.3"}}

@@ -1,0 +1,3 @@
+const http=require('http'),fs=require('fs'),W=require('path').join(__dirname,'../'),api=require(W+'api/league.js');
+http.createServer((q,r)=>{if(q.url.startsWith('/api/league')){let s='';q.on('data',d=>s+=d).on('end',()=>{try{q.body=JSON.parse(s)}catch{q.body=null}r.status=c=>(r.statusCode=c,r);r.json=o=>{r.setHeader('content-type','application/json');r.end(JSON.stringify(o))};q.headers['x-real-ip']=q.headers['x-test-ip']||Math.random()+'';api(q,r)});return}
+const f=W+'public'+(q.url.split('?')[0]==='/'?'/index.html':q.url.split('?')[0]);if(!fs.existsSync(f)){r.statusCode=404;return r.end()}r.setHeader('content-type',f.endsWith('.js')?'text/javascript':'text/html');r.end(fs.readFileSync(f))}).listen(4555);
